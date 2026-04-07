@@ -67,10 +67,15 @@ let todosProdutos = [];
 
 // 🔐 CADASTRO
 window.cadastrar = async function() {
-  const email = emailInput.value;
-  const senha = senhaInput.value;
-  await createUserWithEmailAndPassword(auth, email, senha);
-  alert("Conta criada!");
+  const email = document.getElementById("email").value;
+  const senha = document.getElementById("senha").value;
+
+  try {
+    await createUserWithEmailAndPassword(auth, email, senha);
+    alert("Conta criada!");
+  } catch (erro) {
+    alert("Erro: " + erro.message);
+  }
 };
 
 // 🔐 LOGIN
