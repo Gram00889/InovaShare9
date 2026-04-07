@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+<title>InovaShare</title>
+
+<style>
+body { font-family: Arial; background:#0f172a; color:white; text-align:center; }
+input, textarea { width:80%; margin:10px; padding:10px; border-radius:10px; border:none; }
+button { margin:5px; padding:8px 15px; border:none; border-radius:10px; background:#22c55e; color:white; cursor:pointer; }
+.produto { background:#1e293b; margin:20px; padding:15px; border-radius:15px; }
+img { width:100%; border-radius:10px; }
+iframe { width:100%; height:200px; }
+.comentario { background:#334155; margin:5px; padding:5px; border-radius:8px; }
+</style>
+</head>
+
+<body>
+
+<h1>🚀 InovaShare</h1>
+
+<div id="auth">
+  <input id="email" placeholder="Email">
+  <input id="senha" type="password" placeholder="Senha">
+  <input id="nomeUser" placeholder="Seu nome">
+  <button onclick="cadastrar()">Cadastrar</button>
+  <button onclick="login()">Login</button>
+</div>
+
+<h3 id="userInfo"></h3>
+
+<hr>
+
+<input id="nome" placeholder="Nome do produto"><br>
+<textarea id="descricao" placeholder="Descrição"></textarea><br>
+<input id="ods" placeholder="ODS"><br>
+<input type="file" id="imagem"><br>
+<input id="video" placeholder="Link do YouTube"><br>
+
+<button onclick="publicar()">Publicar</button>
+
+<h2>🏆 Ranking</h2>
+<div id="ranking"></div>
+
+<div id="lista"></div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getFirestore, collection, addDoc, getDocs, deleteDoc, doc, updateDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyCC_CJs4diOsCTvLNIxHts2nhiDAm_3yuM",
+  authDomain: "inovashare-c1202.firebaseapp.com",
+  projectId: "inovashare-c1202",
+  storageBucket: "inovashare-c1202.firebasestorage.app",
+  messagingSenderId: "627179209490",
+  appId: "1:627179209490:web:60ab0c0e3c3c5740cc29cb"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+const auth = getAuth(app);
+
+let user = null;
+let todosProdutos = [];
+
+// 🔐 CADASTRO
+window.cadastrar = async function() {
+  const email = emailInput.value;
+  const senha = senhaInput.value;
+  await createUserWithEmailAndPassword(auth, email, senha);
+  alert("Conta criada!");
+};
+
+// 🔐 LOGIN
+window.login = async function() {
+  const email = emailInput.value;
+  const senha = senhaInput.value;
+  const nome = nomeUser.value;
+
+  const cred = await signInWithEmailAndPassword(auth, email, senha);
+  user = { id: cred.user.uid, nome };
+
+  userInfo.innerText = "Logado como: " + nome;
+};
+
+// 🚀 PUBLICAR
+window.publicar = async function() {
+  if (!user) return alert("Faça login!");
+
+  const file = imagem.files[0];
+  let img = "";
+
+  if (file) {
+    const reader = new FileReader();
+    img = await new Promise(res => {
+      reader.onload = () => res(reader.result);
+      reader.readAsDataURL(file);
+    });
+  }
+
+  await addDoc(collection(db, "produtos"), {
+    nome: nome.value,
+    descricao: descricao.value,
+    ods: ods.value,
+    imagem: img,
+    video: video.value,
+    likes: [],
+    comentarios: []
+  });
+
+  carregar();
+};
+
+// 👍 CURTIR (ANTI-SPAM)
+window.curtir = async function(id) {
+  const produto = todosProdutos.find(p => p.id === id);
+
+  if (produto.likes.includes(user.id)) return alert("Já curtiu");
+
+  produto.likes.push(user.id);
+
+  await updateDoc(doc(db,"produtos",id), { likes: produto.likes });
+  carregar();
+};
+
+// 💬 COMENTAR
+window.comentar = async function(id) {
+  const texto = document.getElementById("c-"+id).value;
+
+  const produto = todosProdutos.find(p => p.id === id);
+
+  produto.comentarios.push(user.nome + ": " + texto);
+
+  await updateDoc(doc(db,"produtos",id), { comentarios: produto.comentarios });
+  carregar();
+};
+
+// 📦 CARREGAR
+async function carregar() {
+  const snap = await getDocs(collection(db,"produtos"));
+  todosProdutos = [];
+
+  snap.forEach(d => {
+    todosProdutos.push({ id:d.id, ...d.data() });
+  });
+
+  mostrar();
+  ranking();
+}
+
+// 🏆 RANKING
+function ranking() {
+  const top = [...todosProdutos].sort((a,b)=>b.likes.length-a.likes.length).slice(0,3);
+
+  rankingDiv.innerHTML = top.map(p=>`<p>${p.nome} - ${p.likes.length} likes</p>`).join("");
+}
+
+// 📺 MOSTRAR
+function mostrar() {
+  lista.innerHTML = "";
+
+  todosProdutos.forEach(p => {
+    lista.innerHTML += `
+    <div class="produto">
+      <h2>${p.nome}</h2>
+      <p>${p.descricao}</p>
+      <p>ODS ${p.ods}</p>
+      ${p.imagem ? `<img src="${p.imagem}">` : ""}
+      <p>👍 ${p.likes.length}</p>
+      <button onclick="curtir('${p.id}')">Curtir</button>
+
+      <br><br>
+      <input id="c-${p.id}" placeholder="Comentar">
+      <button onclick="comentar('${p.id}')">Enviar</button>
+
+      ${(p.comentarios||[]).map(c=>`<div class="comentario">${c}</div>`).join("")}
+    </div>
+    `;
+  });
+}
+
+carregar();
+</script>
+
+</body>
+</html>
